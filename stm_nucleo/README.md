@@ -40,7 +40,12 @@ Install the [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32c
 
 ### **Initial Setup**
 
-Download and install the [64-bit DEB Installer](https://www.segger.com/downloads/jlink/) on Jetson NX or the [32-bit DEB Installer](https://www.segger.com/downloads/jlink/) on Jetson Nano. Open a terminal and run ```JFlashLite``` to start the flash tool. 
+On Jetson Orin Nano (Ubuntu 24.04 ARM64), use the **ARM64 DEB**, not the x86-64
+installer. The [host setup](../README.md) installs it when passed to
+`initial_setup.sh`. The ROS 2 lights firmware validated on mxck0030 is
+`mxcarkit_sensorhub_ROS2_lights.hex` for STM32L432KC, using ROS domain 0.
+
+For older hardware, download and install the [64-bit DEB Installer](https://www.segger.com/downloads/jlink/) on Jetson NX or the [32-bit DEB Installer](https://www.segger.com/downloads/jlink/) on Jetson Nano. Open a terminal and run ```JFlashLite``` to start the flash tool.
 
 
 ### **Programming**

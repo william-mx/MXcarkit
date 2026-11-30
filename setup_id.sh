@@ -1,95 +1,73 @@
 #!/bin/bash
+set -euo pipefail
 
-# Ensure script is run as root
 if [[ $EUID -ne 0 ]]; then
-   echo "This script must be run as root"
-   exit 1
+    echo "Run this script with sudo."
+    exit 1
 fi
-
-# Define fixed username
-USERNAME="mxck"
-
-# Get serial number input
-read -p "Enter the serial number: " SERIAL_NUMBER
-
-# Validate input
-if [[ -z "$SERIAL_NUMBER" ]]; then
-    echo "Serial number cannot be empty."
+# Students can enter the number interactively or pass it on the command line.
+if [[ $# -eq 0 ]]; then
+    read -rp "Enter the car ID (for example, 30): " serial_number
+    set -- "$serial_number"
+fi
+if [[ $# -gt 2 || ! $1 =~ ^[0-9]{1,4}$ ]]; then
+    echo "Usage: sudo bash setup_id.sh ID [/path/to/notebook_key.pub]"
+    echo "Example: sudo bash setup_id.sh 30"
     exit 1
 fi
 
-# Ensure serial number is only digits
-if ! [[ "$SERIAL_NUMBER" =~ ^[0-9]+$ ]]; then
-    echo "Serial number should only contain digits."
-    exit 1
+# Decimal conversion also handles IDs such as 0030.
+printf -v device_id 'mxck%04d' "$((10#$1))"
+user_home=$(getent passwd mxck | cut -d: -f6)
+
+# A notebook's public key is optional. Never copy or generate a private key here.
+if [[ $# -eq 2 ]]; then
+    ssh-keygen -lf "$2" > /dev/null
+    public_key=$(cat "$2")
+    if [[ $public_key == *$'\n'* || $public_key != ssh-* ]]; then
+        echo "Provide one SSH public key, not a private key or a key list."
+        exit 1
+    fi
 fi
 
-# Format the device ID and hostname
-DEVICE_ID="mxck$(printf "%04d" "$SERIAL_NUMBER")"
-NETWORK_NAME="${DEVICE_ID}-net"
+hostnamectl set-hostname "$device_id"
 
-echo "Setting device ID and hostname to $DEVICE_ID..."
+# Replace only our entries, preserving other host names and environment variables.
+python3 - "$device_id" <<'PY'
+from pathlib import Path
+import re
+import sys
 
-# Set and persist hostname
-hostnamectl set-hostname "$DEVICE_ID"
-echo "$DEVICE_ID" > /etc/hostname
+device_id = sys.argv[1]
+for filename, pattern, entry in [
+    ('/etc/hosts', r'^\s*127\.0\.1\.1\s+', f'127.0.1.1\t{device_id}'),
+    ('/etc/environment', r'^\s*(?:export\s+)?DEVICE_ID=', f'DEVICE_ID={device_id}'),
+]:
+    path = Path(filename)
+    lines = path.read_text().splitlines()
+    if filename == '/etc/hosts':
+        # Keep aliases on the existing hostname line.
+        entries = [line.split() for line in lines if re.match(pattern, line)]
+        aliases = entries[0][2:] if entries else []
+        entry += ('\t' + ' '.join(aliases)) if aliases else ''
+    lines = [line for line in lines if not re.match(pattern, line)]
+    path.write_text('\n'.join(lines + [entry]) + '\n')
+PY
 
-# Update /etc/hosts to reflect new hostname, using a tab for formatting
-sed -i "s/^127\.0\.1\.1[[:space:]]\+.*/127.0.1.1\t$DEVICE_ID/" /etc/hosts
-
-# Configure autologin for the user
-echo "Setting autologin for user '$USERNAME'..."
-if [ -f /etc/gdm3/custom.conf ]; then
-    sed -i '/^\[daemon\]/a AutomaticLoginEnable=true\nAutomaticLogin='"$USERNAME" /etc/gdm3/custom.conf
-elif [ -f /etc/lightdm/lightdm.conf ]; then
-    sed -i '/^\[Seat:\*\]/a autologin-user='"$USERNAME" /etc/lightdm/lightdm.conf
-else
-    echo "Could not find display manager configuration. Manual setup required."
-    exit 1
+# Update the shell value from older MXcarkit setups, without adding duplicate lines.
+if grep -q '^export DEVICE_ID=' "$user_home/.bashrc"; then
+    sed -i "s/^export DEVICE_ID=.*/export DEVICE_ID=$device_id/" "$user_home/.bashrc"
 fi
 
-# Store DEVICE_ID in environment
-echo "DEVICE_ID=$DEVICE_ID" > /etc/environment
-echo "export DEVICE_ID=$DEVICE_ID" >> /home/$USERNAME/.bashrc
-
-# ---- Create Docker network without fixed subnet/gateway ----
-echo "Checking Docker network '$NETWORK_NAME'..."
-
-if docker network ls --format '{{.Name}}' | grep -q "^${NETWORK_NAME}$"; then
-    echo "Docker network '$NETWORK_NAME' already exists."
-else
-    echo "Creating Docker network '$NETWORK_NAME' with auto-assigned subnet/gateway..."
-    docker network create \
-      --driver=bridge \
-      "$NETWORK_NAME"
-    echo "Docker network '$NETWORK_NAME' created successfully."
+if [[ $# -eq 2 ]]; then
+    install -d -m 0700 -o mxck -g mxck "$user_home/.ssh"
+    authorized_keys="$user_home/.ssh/authorized_keys"
+    touch "$authorized_keys"
+    if ! grep -qxF "$public_key" "$authorized_keys"; then
+        printf '\n%s\n' "$public_key" >> "$authorized_keys"
+    fi
+    chown mxck:mxck "$authorized_keys"
+    chmod 0600 "$authorized_keys"
 fi
 
-# ---- SSH Key Generation ----
-SSH_DIR="/home/$USERNAME/.ssh"
-KEY_NAME="${DEVICE_ID}_admin"
-AUTHORIZED_KEYS="$SSH_DIR/authorized_keys"
-
-echo "Creating SSH keypair '$KEY_NAME' in $SSH_DIR..."
-
-mkdir -p "$SSH_DIR"
-chown "$USERNAME:$USERNAME" "$SSH_DIR"
-chmod 700 "$SSH_DIR"
-
-# Generate SSH keypair as target user
-sudo -u "$USERNAME" ssh-keygen -t ed25519 -C "$KEY_NAME" -f "$SSH_DIR/$KEY_NAME" -N ""
-
-# Set proper permissions
-chmod 600 "$SSH_DIR/$KEY_NAME"
-chmod 644 "$SSH_DIR/$KEY_NAME.pub"
-chown "$USERNAME:$USERNAME" "$SSH_DIR/$KEY_NAME" "$SSH_DIR/$KEY_NAME.pub"
-
-# Create or overwrite authorized_keys with the public key
-cp "$SSH_DIR/$KEY_NAME.pub" "$AUTHORIZED_KEYS"
-chmod 600 "$AUTHORIZED_KEYS"
-chown "$USERNAME:$USERNAME" "$AUTHORIZED_KEYS"
-
-echo "SSH keypair created:"
-echo "  Private key: $SSH_DIR/$KEY_NAME  ← copy this to your notebook manually"
-echo "  Public key:  $SSH_DIR/$KEY_NAME.pub"
-echo "  Added to:    $AUTHORIZED_KEYS"
+echo "Hostname and DEVICE_ID set to $device_id. Start a new login session to load DEVICE_ID."

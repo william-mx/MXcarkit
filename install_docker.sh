@@ -1,51 +1,46 @@
 #!/bin/bash
+set -euo pipefail
 
-# Ensure the script is run as root
 if [[ $EUID -ne 0 ]]; then
-   echo "This script must be run as root"
-   exit 1
+    echo "Run this script with sudo."
+    exit 1
 fi
 
-echo "Updating package lists..."
-sudo apt update
-
-echo "Installing Docker..."
-sudo apt install -y docker.io
-
-echo "Adding current user to the Docker group..."
-sudo usermod -aG docker mxck
-
-echo "Installing NVIDIA Container Runtime..."
-sudo apt install -y nvidia-container-runtime
-
-echo "Configuring Docker to use NVIDIA runtime..."
-DOCKER_CONFIG='/etc/docker/daemon.json'
-
-# Create or update the Docker daemon config
-if [ -f "$DOCKER_CONFIG" ]; then
-    sudo jq '.runtimes.nvidia = { "path": "nvidia-container-runtime", "runtimeArgs": [] } | .default-runtime = "nvidia"' "$DOCKER_CONFIG" > tmpfile && sudo mv tmpfile "$DOCKER_CONFIG"
-else
-    echo '{
-        "runtimes": {
-            "nvidia": {
-                "path": "nvidia-container-runtime",
-                "runtimeArgs": []
-            }
-        },
-        "default-runtime": "nvidia"
-    }' | sudo tee "$DOCKER_CONFIG" > /dev/null
+source /etc/os-release
+if [[ $VERSION_ID != 24.04 || $(dpkg --print-architecture) != arm64 ]]; then
+    echo "This installer is for Ubuntu 24.04 ARM64."
+    exit 1
 fi
 
-echo "Restarting Docker..."
-sudo systemctl restart docker
-sudo systemctl enable docker
+# Add Docker's signed Ubuntu repository.
+apt-get update
+apt-get install -y ca-certificates curl gnupg
+install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+chmod 0644 /etc/apt/keyrings/docker.asc
+cat > /etc/apt/sources.list.d/docker.sources <<'SOURCES'
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: noble
+Components: stable
+Architectures: arm64
+Signed-By: /etc/apt/keyrings/docker.asc
+SOURCES
+apt-get update
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-# -------------------------
-# Portainer Installation
-# -------------------------
-echo "Pulling Portainer image..."
-docker pull portainer/portainer-ce
+# The toolkit exposes the Jetson GPU to containers; it does not install CUDA.
+curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | gpg --dearmor --yes -o /etc/apt/keyrings/nvidia-container-toolkit.gpg
+curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | \
+    sed 's#deb https://#deb [signed-by=/etc/apt/keyrings/nvidia-container-toolkit.gpg] https://#g' > /etc/apt/sources.list.d/nvidia-container-toolkit.list
+apt-get update
+apt-get install -y nvidia-container-toolkit
+nvidia-ctk runtime configure --runtime=docker
 
-echo "Creating Portainer volume..."
-docker volume create portainer_data # Creates a named Docker volume to store Portainer's data (UI config, credentials, etc.)
+# GPU containers select the NVIDIA runtime explicitly. Other containers use Docker's default.
+usermod -aG docker mxck
+systemctl enable --now docker
+systemctl restart docker
+docker compose version
 
+echo "Docker and Compose are ready. Log out and back in to use Docker without sudo."

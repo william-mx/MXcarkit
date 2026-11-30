@@ -1,68 +1,53 @@
 #!/bin/bash
+set -euo pipefail
 
+# Run this on the Jetson with: sudo bash initial_setup.sh
+if [[ $EUID -ne 0 ]]; then
+    echo "Run this script with sudo."
+    exit 1
+fi
 
-# store current working directory in a variable
-cwd=$(pwd)
+source /etc/os-release
+if [[ $VERSION_ID != 24.04 || $(dpkg --print-architecture) != arm64 ]]; then
+    echo "This setup is for JetPack 7 on Ubuntu 24.04 ARM64."
+    exit 1
+fi
 
-# device: nano, nx
-while getopts d: flag
-do
-    case "${flag}" in
-        d) device=${OPTARG};;
-    esac
-done
+# Pass the official ARM64 DEB to include the MCU reset tool in the host setup.
+if [[ $# -gt 1 ]]; then
+    echo "Usage: sudo bash initial_setup.sh [/path/to/JLink_Linux_VERSION_arm64.deb]"
+    exit 1
+fi
+if [[ $# -eq 1 ]]; then
+    jlink_package=$(realpath "$1")
+    if [[ $(dpkg-deb -f "$jlink_package" Package) != jlink || $(dpkg-deb -f "$jlink_package" Architecture) != arm64 ]]; then
+        echo "Provide the official SEGGER J-Link ARM64 DEB."
+        exit 1
+    fi
+fi
 
+# Keep ROS, RealSense libraries and Python tools inside the containers.
+apt-get update
+apt-get install -y ca-certificates curl git openssh-server usbutils dos2unix
+if [[ $# -eq 1 ]]; then
+    apt-get install -y "$jlink_package"
+fi
+systemctl enable --now ssh
+usermod -aG dialout,plugdev mxck
 
-# set permission to access serial devices
-usermod -a -G dialout mxck
+# Stable serial names for one Nucleo board and one VESC controller.
+# Group permissions let students use the devices without running ROS as root.
+cat > /etc/udev/rules.d/99-mxcarkit.rules <<'RULES'
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1366", ATTRS{idProduct}=="0105", GROUP="dialout", MODE="0660", SYMLINK+="stm32_nucleo"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="374b", GROUP="dialout", MODE="0660", SYMLINK+="stm32_nucleo"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", GROUP="dialout", MODE="0660", SYMLINK+="vesc"
+# D435i USB access for the RealSense RSUSB backend, including its IMU.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="8086", ATTR{idProduct}=="0b3a", GROUP="plugdev", MODE="0660", TAG+="uaccess"
+RULES
+udevadm control --reload-rules
 
-# remove libreoffice to save diskspace
-apt update &&\
-apt autoremove libreoffice* -y &&\
-apt remove -y firefox &&\
-apt-get clean
-
-# install curl
-apt-get install --yes curl
-
-# install chromium browser for foxglove
-apt install -y chromium-browser
-
-# install jtop for monitoring resource usage, temperature and power draw
-apt update && \
-apt install --yes python3-pip && \
-pip3 install --upgrade pip && \
-pip3 install -U jetson-stats
-
-# We utilize 'gdown' to download sample bagfiles from Google Drive
-pip3 install gdown
-
-# install relasense viewer
-# see https://dev.intelrealsense.com/docs/nvidia-jetson-tx2-installation for more details
-apt-key adv --keyserver keys.gnupg.net --recv-key F6E65AC044F831AC80A06380C8B3A55A6F3EFCDE || \
-sudo apt-key adv --keyserver hkp://keyserver.ubuntu.com:80 --recv-key F6E65AC044F831AC80A06380C8B3A55A6F3EFCDE &&\
-add-apt-repository "deb https://librealsense.intel.com/Debian/apt-repo bionic main" -u &&\
-apt-get install --yes librealsense2-utils &&\
-apt-get install --yes librealsense2-dev
-
-# install dos2unix
-# format conversion for text files from DOS/Mac to Unix and vice versa
-apt-get install --yes dos2unix
-
-# bin usb devices under static name unsing udev rules
-# see http://reactivated.net/writing_udev_rules.html
-echo -e \
-'SUBSYSTEM=="tty", ACTION=="add", ATTRS{manufacturer}=="SEGGER", ATTRS{idVendor}=="1366", ATTRS{product}=="J-Link", ATTRS{idProduct}=="0105", MODE="777", SYMLINK+="stm32_nucleo"
-SUBSYSTEM=="tty", ACTION=="add", ATTRS{manufacturer}=="STMicroelectronics", ATTRS{idVendor}=="0483", ATTRS{product}=="STM32 STLink", ATTRS{idProduct}=="374b", MODE="777", SYMLINK+="stm32_nucleo"
-SUBSYSTEM=="tty", ACTION=="add", ATTRS{manufacturer}=="STMicroelectronics", ATTRS{idVendor}=="0483", ATTRS{product}=="ChibiOS/RT Virtual COM Port", ATTRS{idProduct}=="5740", MODE="777", SYMLINK+="vesc"' \
->> /etc/udev/rules.d/10-local.rules
-
-
-# install fan control for jetson nano
-if [[ $device == "nano" ]]
-then
-   cd ~/
-   git clone https://github.com/Pyrestone/jetson-fan-ctl.git &&\
-   cd ~/jetson-fan-ctl/ &&\
-   cd $pwd
+echo "Basic setup complete. Reconnect USB sensors and log out and back in for group permissions."
+echo "Next: install_docker.sh and setup_id.sh. NoMachine is optional."
+if [[ ! -x /opt/SEGGER/JLink/JLinkExe ]]; then
+    echo "Automatic MCU reset needs SEGGER J-Link; rerun with its ARM64 DEB."
 fi

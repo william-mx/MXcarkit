@@ -1,30 +1,24 @@
 #!/bin/bash
+set -euo pipefail
 
-# Load DEVICE_ID from system-wide environment
-source /etc/environment
-
-# Default to mxck0000 if DEVICE_ID is not set
-if [[ -z "$DEVICE_ID" ]]; then
-    DEVICE_ID="mxck0000"
+# Optional manual hotspot. Basic setup never changes your Wi-Fi connection.
+# Usage: bash startup_mxck.sh WIFI_INTERFACE
+if [[ $# -ne 1 ]]; then
+    echo "Usage: bash startup_mxck.sh WIFI_INTERFACE"
+    echo "Find the Wi-Fi interface with: nmcli device status"
+    exit 1
+fi
+if [[ -z ${DEVICE_ID:-} ]]; then
+    echo "Log in again after running setup_id.sh to load DEVICE_ID."
+    exit 1
 fi
 
-# Set target Wi-Fi network
-TARGET_SSID="MXcarkit_Network_5G"
-TARGET_PASSWORD="39532305"
-
-echo "Looking for network: $TARGET_SSID"
-
-# Scan for available Wi-Fi networks
-AVAILABLE=$(nmcli -t -f SSID dev wifi list | grep "^${TARGET_SSID}$")
-
-if [[ -n "$AVAILABLE" ]]; then
-    echo "Connecting to $TARGET_SSID..."
-    nmcli dev wifi connect "$TARGET_SSID" password "$TARGET_PASSWORD"
-else
-    echo "Network $TARGET_SSID not found. Starting hotspot with SSID: $DEVICE_ID"
-    nmcli dev wifi hotspot ifname wlan0 ssid "$DEVICE_ID" password "$DEVICE_ID"
+# Ask locally instead of keeping a Wi-Fi password in Git.
+read -rsp "Hotspot password (8–63 characters): " hotspot_password
+printf '\n'
+if [[ ${#hotspot_password} -lt 8 || ${#hotspot_password} -gt 63 ]]; then
+    echo "The hotspot password must contain 8–63 characters."
+    exit 1
 fi
-
-# Run Portainer startup script
-bash ./run_portainer.sh
-
+nmcli device wifi hotspot ifname "$1" con-name "$DEVICE_ID-hotspot" ssid "$DEVICE_ID" password "$hotspot_password"
+echo "Hotspot $DEVICE_ID is active. To stop: nmcli connection down $DEVICE_ID-hotspot"
