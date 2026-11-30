@@ -7,6 +7,12 @@ See the [product website](https://mdynamix.de/en/mx-carkit-model-car/mxcarkit-sp
 
 ## Jetson Orin Nano setup
 
+For agent-assisted provisioning, open this clone in Codex and invoke
+`$mxcarkit-setup`, or `/mxcarkit-setup` in Claude Code. Both use the same
+[setup skill](.agents/skills/mxcarkit-setup/SKILL.md), shared through a relative
+symlink for Claude. It checks the current installation and car capabilities
+(6-axis/9-axis IMU, optional lights) before using the scripts below.
+
 This branch targets **JetPack 7.2.1 / Ubuntu 24.04 ARM64**, with the Linux account **mxck**.
 Flash the Jetson with NVIDIA SDK Manager and finish the first-boot account setup before following these steps.
 The host scripts have been run on mxck0030. The connected camera, LiDAR, MCU IMU, PDC, RC drive/stop and lights workflow was exercised on 30 November 2026; BR/BL ultrasonic ranging remains intermittent.
