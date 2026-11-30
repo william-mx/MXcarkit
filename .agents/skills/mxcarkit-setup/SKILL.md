@@ -67,7 +67,7 @@ GitHub access to the parent and all nine submodules is needed separately from ca
 SSH access; prefer notebook SSH-agent forwarding over copying private keys.
 Read that clone's README and its `mxck-development` skill for current commands.
 
-Pull `mxwilliam/mxck:jazzy-orin` if available for this release, or build the tracked
+Pull `mxwilliam/mxck:mxck-jazzy-ubuntu-24.04` if available for this release, or build the tracked
 Dockerfile on ARM64. Build with colcon inside the development container. Never
 copy `build/`, `install/` or `log/` from another car. Keep host ROS/CUDA/RealSense
 installations out of this procedure.
