@@ -57,8 +57,13 @@ claiming it passed. NoMachine is optional and takes its own official ARM64 DEB.
 
 Reconnect USB devices after udev installation. Start a new login session to apply
 `docker`, `dialout`, `plugdev` and `DEVICE_ID`; verify Docker/Compose and the NVIDIA
-runtime. Keep existing Wi-Fi/USB SSH connectivity. `startup_mxck.sh` deliberately
-switches Wi-Fi into a hotspot, so use it only when that is requested.
+runtime. `setup_id.sh` installs the standard boot Wi-Fi fallback: try saved client
+networks with usable internet, otherwise start a hotspot whose SSID and password
+are the car ID. Captive portals do not count as internet. Installation preserves
+the current connection; use USB SSH when applying it immediately with
+`sudo systemctl restart mxck-wifi-fallback.service`. For existing cars, run
+`sudo bash setup_wifi.sh` without repeating host provisioning. Verify the service
+and hotspot profile; do not claim a reboot was tested unless it was.
 
 ## Set up the ROS workspace
 

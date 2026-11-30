@@ -28,7 +28,7 @@ fi
 
 # Keep ROS, RealSense libraries and Python tools inside the containers.
 apt-get update
-apt-get install -y ca-certificates curl git openssh-server usbutils dos2unix
+apt-get install -y ca-certificates curl git openssh-server usbutils dos2unix network-manager dnsmasq-base
 if [[ $# -eq 1 ]]; then
     apt-get install -y "$jlink_package"
 fi

@@ -79,7 +79,7 @@ sudo bash setup_id.sh 30
 ```
 
 The script changes the hostname and its `/etc/hosts` entry, and updates only `DEVICE_ID` in `/etc/environment`.
-It preserves other settings and existing SSH keys. It does not enable automatic login or create Docker networks.
+It preserves other settings and existing SSH keys. It installs the standard boot Wi-Fi fallback described below. It does not enable automatic login or create Docker networks.
 Start a new login session to load `DEVICE_ID`.
 
 To add SSH access from your notebook, copy **only its public key** to the Jetson, then pass the file:
@@ -129,23 +129,39 @@ An RSUSB camera container also needs the host's numeric `plugdev` group ID, a `/
 Find the numeric IDs using `getent group dialout plugdev`. Container users must be granted these groups; host membership alone does not grant a non-root container process access.
 The ROS workspace's Compose configuration must implement these settings and be tested with the actual sensors.
 
-## Optional Wi-Fi hotspot
+## Automatic Wi-Fi and fallback hotspot
 
-Normal setup keeps the current Wi-Fi connection. To create a hotspot manually, find the interface first:
+`setup_id.sh` installs and enables `mxck-wifi-fallback.service` through
+`setup_wifi.sh`. At each boot it lets NetworkManager autoconnect, then tries saved
+Wi-Fi client profiles. It checks internet access on the Wi-Fi interface; captive
+portals such as BayernWLAN do not count as usable internet until accepted.
+If no saved network provides internet, it starts a WPA hotspot:
+
+- Name and password: the car ID, for example **mxck0030** / **mxck0030**.
+- Jetson address on the hotspot: **10.42.0.1** (`ssh mxck@10.42.0.1`).
+- USB SSH remains available separately at **192.168.55.1**.
+
+The Wi-Fi interface is detected on each boot. The hotspot provides local access;
+it does not supply internet without another working uplink. Once started, it stays
+available until reboot or a manual network switch. This is a boot fallback, not a
+continuous internet monitor. Each saved client profile gets up to 20 seconds to
+connect, followed by bounded internet checks.
+
+The car-ID password is the standard classroom default and is publicly predictable.
+To apply the setup to an existing car without rerunning host installation, use USB
+SSH and run:
 
 ```bash
-nmcli device status
-bash startup_mxck.sh wlP1p1s0
+sudo bash setup_wifi.sh
+sudo systemctl restart mxck-wifi-fallback.service
+journalctl -u mxck-wifi-fallback.service --no-pager
 ```
 
-Use the interface shown on **your** Jetson. The script asks for a password and uses `DEVICE_ID` as the hotspot name.
-It switches that Wi-Fi interface away from its current network. Stop it with:
-
-```bash
-nmcli connection down "$DEVICE_ID-hotspot"
-```
-
-The hotspot is not installed as a boot service. No network password is stored in this repository.
+Setup preserves saved Wi-Fi client profiles and updates only this car's hotspot.
+Installation enables the next boot without interrupting the current Wi-Fi session.
+To join a new network manually, use `sudo nmcli --ask device wifi connect SSID`.
+Portainer startup is supplied by the ROS workspace's customer-demo installer;
+its container uses Docker's `unless-stopped` restart policy.
 
 ## Hardware and ROS workspace
 

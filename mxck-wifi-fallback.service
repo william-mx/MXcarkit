@@ -1,0 +1,13 @@
+[Unit]
+Description=Try saved Wi-Fi, otherwise start the car hotspot
+Requires=NetworkManager.service
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mxck-wifi-fallback
+RemainAfterExit=yes
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target

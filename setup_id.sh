@@ -71,3 +71,7 @@ if [[ $# -eq 2 ]]; then
 fi
 
 echo "Hostname and DEVICE_ID set to $device_id. Start a new login session to load DEVICE_ID."
+
+# Install the standard boot networking after the car identity is known.
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+bash "$script_dir/setup_wifi.sh"
