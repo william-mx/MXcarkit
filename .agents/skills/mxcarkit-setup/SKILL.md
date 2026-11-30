@@ -62,9 +62,9 @@ switches Wi-Fi into a hotspot, so use it only when that is requested.
 
 ## Set up the ROS workspace
 
-Use `git@github.com:william-mx/mxck2_ws.git`, branch `orin_ws`, recursive submodules.
-GitHub access to the parent and all nine submodules is needed separately from car
-SSH access; prefer notebook SSH-agent forwarding over copying private keys.
+Use `https://github.com/william-mx/mxck2_ws.git`, branch `orin_ws`, recursive
+submodules. The parent and its three submodules (PDC, YOLO and lights) are public;
+anonymous HTTPS cloning needs no GitHub SSH key. Car login keys are independent.
 Read that clone's README and its `mxck-development` skill for current commands.
 
 Pull `mxwilliam/mxck:mxck-jazzy-ubuntu-24.04` if available for this release, or build the tracked

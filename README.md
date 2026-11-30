@@ -164,8 +164,8 @@ use the documented alternate programming procedure or disable automatic reset.
 The other bundled controller firmware and VESC configuration files remain
 historical assets.
 
-Continue with the workspace README: recursive clone of `orin_ws`, build its
-Docker image, build the ROS packages with colcon, then run
+Continue with the workspace README: recursive clone of `orin_ws`, pull its
+published Docker image (or build it from source), build the ROS packages with colcon, then run
 `scripts/setup_customer_demo.sh` after setting the car's ROS domain and stable
 LiDAR serial path. These steps supply the Portainer instance and demo containers;
 there is no separate host Portainer installer. Standard generated workspace
